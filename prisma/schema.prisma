@@ -1,5 +1,4 @@
-// Prisma schema for ReelSync.
-// Dev uses SQLite; switch `provider` to "postgresql" and the adapter in src/lib/db.ts for production.
+// Prisma schema for ReelSync. Postgres everywhere (Neon in production).
 
 generator client {
   provider = "prisma-client"
@@ -7,7 +6,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
 /// One analysis of a public Instagram profile. Free reports get the pro

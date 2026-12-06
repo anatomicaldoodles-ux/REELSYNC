@@ -1,0 +1,41 @@
+# Render Blueprint: creates the ReelSync web service on Render's free plan.
+# The database lives on Neon (free Postgres); paste its connection string as DATABASE_URL.
+services:
+  - type: web
+    name: reelsync
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_APP_URL
+        sync: false
+      - key: APIFY_TOKEN
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: IP_HASH_SALT
+        generateValue: true
+      - key: APIFY_ACTOR
+        value: apify~instagram-scraper
+      - key: LOOKUP_POSTS_LIMIT
+        value: "50"
+      - key: SNAPSHOT_TTL_HOURS
+        value: "24"
+      - key: LOOKUPS_PER_IP_PER_DAY
+        value: "15"
+      - key: PRO_REPORT_PRICE_CENTS
+        value: "79900"
+      - key: PRO_REPORT_CURRENCY
+        value: inr
