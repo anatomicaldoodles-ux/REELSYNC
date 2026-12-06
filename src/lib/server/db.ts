@@ -1,17 +1,30 @@
 import { PrismaClient } from "@/generated/prisma/client";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { PrismaPg } from "@prisma/adapter-pg";
 
 /**
- * Prisma client singleton. Dev uses SQLite through the better-sqlite3 adapter.
- * For Postgres in production, swap the adapter for `@prisma/adapter-pg` and set
- * `provider = "postgresql"` in prisma/schema.prisma.
+ * Prisma client backed by Postgres (Neon in production). Created on first use,
+ * so importing this module never requires a database (tests, builds).
+ * DATABASE_URL must be a postgres:// connection string.
  */
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
-function createClient() {
-  const adapter = new PrismaBetterSqlite3({ url: process.env.DATABASE_URL ?? "file:./dev.db" });
-  return new PrismaClient({ adapter });
+function createClient(): PrismaClient {
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString || !/^postgres(ql)?:\/\//.test(connectionString)) {
+    throw new Error("DATABASE_URL must be a Postgres connection string (postgresql://...). See README: Deploying.");
+  }
+  return new PrismaClient({ adapter: new PrismaPg({ connectionString, max: 5 }) });
 }
 
-export const prisma = globalForPrisma.prisma ?? createClient();
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+function getClient(): PrismaClient {
+  globalForPrisma.prisma ??= createClient();
+  return globalForPrisma.prisma;
+}
+
+export const prisma = new Proxy({} as PrismaClient, {
+  get(_target, prop) {
+    const client = getClient();
+    const value = Reflect.get(client, prop, client);
+    return typeof value === "function" ? value.bind(client) : value;
+  },
+});

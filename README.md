@@ -57,7 +57,7 @@ the account are excluded, and only the most recent `LOOKUP_POSTS_LIMIT` posts
 ## Stack
 
 - Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4
-- Prisma 7 with SQLite (dev) via `@prisma/adapter-better-sqlite3`
+- Prisma 7 with Postgres via `@prisma/adapter-pg` (Neon in production)
 - Razorpay Checkout + webhooks
 - Zod for validation, Vitest for tests
 
@@ -65,8 +65,8 @@ the account are excluded, and only the most recent `LOOKUP_POSTS_LIMIT` posts
 
 ```bash
 npm install
-cp .env.example .env        # demo data and no payments by default
-npx prisma migrate dev       # creates dev.db
+cp .env.example .env        # then set DATABASE_URL to a Postgres database (Neon works)
+npx prisma migrate deploy    # creates the tables
 npm run dev                  # http://localhost:3000
 ```
 
@@ -91,37 +91,36 @@ npm run build
 3. Price and currency come from `PRO_REPORT_PRICE_CENTS` and `PRO_REPORT_CURRENCY`
    (default 79900 + inr, shown as ₹799).
 
-## Deploying (Railway, SQLite on a volume)
+## Deploying (Render free + Neon free)
 
-The simplest public setup: one Railway service built from this repo, with a
-persistent volume for the SQLite file. No separate database to manage.
+The free setup: Render runs the site, Neon holds the database. `render.yaml`
+describes the Render service, so Render configures itself from the repo.
 
-1. Push to GitHub (already done) and create a Railway project from the repo.
-2. Add a **Volume** to the service, mounted at `/data`.
-3. Set variables: `DATABASE_URL=file:/data/reelsync.db`,
-   `NEXT_PUBLIC_APP_URL=https://<your-domain>`, `APIFY_TOKEN`, `RAZORPAY_KEY_ID`,
-   `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `IP_HASH_SALT=<random>`,
-   `PRO_REPORT_PRICE_CENTS=79900`, `PRO_REPORT_CURRENCY=inr`. Do not set
-   `ALLOW_DEV_UNLOCK`.
-4. `npm start` runs `prisma migrate deploy` before `next start`, so the schema is
-   applied on every deploy.
-5. Add your domain under Settings → Networking and point a CNAME at it.
-6. In Razorpay, add a webhook for `https://<your-domain>/api/razorpay/webhook`.
+1. **Neon:** create a project at neon.tech. Copy the **direct** connection string
+   (turn "Connection pooling" off in the connect dialog), ending in
+   `?sslmode=require`.
+2. **Render:** New → Blueprint → pick this repo. Render reads `render.yaml` and
+   asks for the values marked `sync: false`: `DATABASE_URL` (from Neon),
+   `NEXT_PUBLIC_APP_URL` (your Render URL, e.g. `https://reelsync.onrender.com`),
+   `APIFY_TOKEN`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`,
+   `RAZORPAY_WEBHOOK_SECRET` (may be left empty at first).
+3. `npm start` runs `prisma migrate deploy` before `next start`, so tables are
+   created on first boot.
+4. In Razorpay, add a webhook for `https://<your-url>/api/razorpay/webhook`.
 
-Moving to Postgres later is a schema `provider` change plus `@prisma/adapter-pg`
-(see below); the app code does not change.
+Free-plan behaviour: the Render service sleeps after ~15 minutes without traffic
+and takes 30 to 60 seconds to wake. Nothing is stored on Render's disk, so sleeps
+and restarts lose no data. Never set `ALLOW_DEV_UNLOCK` on a deployed site.
 
 ## Production notes
 
-- **Database:** switch `provider` in `prisma/schema.prisma` to `postgresql`, install
-  `@prisma/adapter-pg` and `pg`, swap the adapter in `src/lib/server/db.ts`, then
-  `npx prisma migrate deploy`.
+- **Database:** Postgres only. Use a direct (non-pooled) connection string so
+  `prisma migrate deploy` can take its advisory lock.
 - **Costs:** every uncached lookup calls the provider. `SNAPSHOT_TTL_HOURS` and
   `LOOKUPS_PER_IP_PER_DAY` are the two knobs that bound spend. Set `IP_HASH_SALT`
   to a random string.
-- **PDF fonts:** `next.config.ts` traces `assets/fonts` into the PDF route's bundle
-  for standalone/serverless builds. If PDFs fail on a host with "font not found",
-  check that directory is deployed.
+- **PDF fonts:** `next.config.ts` traces `assets/fonts` into the PDF route's bundle.
+  If PDFs fail on a host with "font not found", check that directory is deployed.
 - **Timeouts:** provider fetches can take 30 to 90 seconds. `/api/lookup` sets
   `maxDuration = 180`; make sure your host allows that.
 - Never set `ALLOW_DEV_UNLOCK=true` in production (it is also disabled whenever
